@@ -3,12 +3,13 @@ package io.github.diskria.advancements_search.client
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation
-import com.llamalad7.mixinextras.sugar.Local
 import com.mojang.blaze3d.platform.InputConstants
 import io.github.diskria.lapis.annotations.*
 import net.minecraft.advancements.*
+import net.minecraft.client.KeyMapping
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.GuiPipeline
 import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.screens.advancements.AdvancementTab
 import net.minecraft.client.gui.screens.advancements.AdvancementTabType
@@ -19,7 +20,6 @@ import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.client.input.PreeditEvent
 import net.minecraft.client.multiplayer.ClientAdvancements
-import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
@@ -131,16 +131,14 @@ abstract class AdvancementsScreenMixin(@Origin private val screen: AdvancementsS
         searchBox.preeditUpdated(event)
 
     @Extension
-    fun searchCapturesInput(): Boolean =
-        searchBox.capturesInput()
+    fun searchCapturesInput(): Boolean = searchBox.capturesInput()
 
     @Extension
     fun resizeSearch(width: Int, height: Int) {
-        val oldText = searchBox.value
+        val queryToRestore = searchBox.value
         screen.init(width, height)
-        searchBox.value = oldText
-        if (searchBox.value.isNotEmpty()) {
-            refreshSearchResults()
+        if (queryToRestore.isNotEmpty()) {
+            searchBox.value = queryToRestore
         }
     }
 
@@ -198,8 +196,8 @@ abstract class AdvancementsScreenMixin(@Origin private val screen: AdvancementsS
                 }
 
                 val matches = display.title.string.contains(searchTerm, ignoreCase = true) ||
-                    display.description.string.contains(searchTerm, ignoreCase = true) ||
-                    display.icon.rawHoverName?.contains(searchTerm, ignoreCase = true) == true
+                        display.description.string.contains(searchTerm, ignoreCase = true) ||
+                        display.icon.rawHoverName?.contains(searchTerm, ignoreCase = true) == true
                 if (!matches) return@mapNotNull null
 
                 SearchResult(holder, display, progress)
@@ -262,7 +260,7 @@ abstract class AdvancementsScreenMixin(@Origin private val screen: AdvancementsS
                 x = 0
                 y++
             } else {
-                parentNode = AdvancementNode(childHolder, childNode)
+                parentNode = childNode
                 x++
             }
         }
@@ -277,15 +275,13 @@ abstract class AdvancementsScreenMixin(@Origin private val screen: AdvancementsS
         method = ["extractRenderState"],
         at = [At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/screens/advancements/AdvancementsScreen;" +
-                "extractTooltips(Lnet/minecraft/client/gui/GuiGraphicsExtractor;II)V"
+            target = "Lnet/minecraft/client/gui/screens/advancements/AdvancementsScreen;extractTooltips(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"
         )]
     )
     fun extractRenderStateBeforeTooltips(
-        instance: AdvancementsScreen,
-        graphics: GuiGraphicsExtractor, mouseX: Int, mouseY: Int,
+        screen: AdvancementsScreen,
+        graphics: GuiGraphicsExtractor,
         original: Operation<Void>,
-        @Local(name = ["a"], argsOnly = true) a: Float,
     ) {
         val frameOffset = 1
         val frameContainerWidth = frameOffset + WIDGET_SIZE + frameOffset
@@ -303,7 +299,7 @@ abstract class AdvancementsScreenMixin(@Origin private val screen: AdvancementsS
         val fieldX = leftPos + treeWidth + WINDOW_BORDER_SIZE - SEARCH_FIELD_WIDTH + 1
         val fieldY = topPos + 4
         graphics.blit(
-            /* renderPipeline = */ RenderPipelines.GUI_TEXTURED,
+            /* guiPipeline = */ GuiPipeline.TEXTURED,
             /* texture = */ SEARCH_TAB_TEXTURE_ID,
             /* x = */ fieldX,
             /* y = */ fieldY,
@@ -316,8 +312,8 @@ abstract class AdvancementsScreenMixin(@Origin private val screen: AdvancementsS
         )
         searchBox.x = fieldX + SEARCH_FIELD_TEXT_LEFT_OFFSET
         searchBox.y = fieldY + SEARCH_FIELD_TEXT_LEFT_OFFSET
-        searchBox.extractRenderState(graphics, mouseX, mouseY, a)
-        original.call(instance, graphics, mouseX, mouseY)
+        searchBox.extractRenderState(graphics)
+        original.call(screen, graphics)
     }
 
     @Inject(method = ["mouseClicked"], at = [At(value = "HEAD")], cancellable = true)
@@ -386,8 +382,7 @@ abstract class AdvancementsScreenMixin(@Origin private val screen: AdvancementsS
         method = ["mouseClicked"],
         at = [At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/multiplayer/ClientAdvancements;" +
-                "setSelectedTab(Lnet/minecraft/advancements/AdvancementHolder;Z)V"
+            target = "Lnet/minecraft/client/multiplayer/ClientAdvancements;setSelectedTab(Lnet/minecraft/advancements/AdvancementHolder;Z)V"
         )]
     )
     fun beforeSetSelectedTab(
@@ -404,8 +399,7 @@ abstract class AdvancementsScreenMixin(@Origin private val screen: AdvancementsS
         method = ["extractWindow"],
         at = [At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;" +
-                "text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;IIIZ)V"
+            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;text(Lnet/minecraft/client/gui/Font;Lnet/minecraft/network/chat/Component;IIIZ)V"
         )]
     )
     fun interceptExtractTitle(
@@ -442,8 +436,7 @@ abstract class AdvancementsScreenMixin(@Origin private val screen: AdvancementsS
         ],
         at = [At(
             value = "FIELD",
-            target = "Lnet/minecraft/client/gui/screens/advancements/AdvancementsScreen;" +
-                "selectedTab:Lnet/minecraft/client/gui/screens/advancements/AdvancementTab;",
+            target = "Lnet/minecraft/client/gui/screens/advancements/AdvancementsScreen;selectedTab:Lnet/minecraft/client/gui/screens/advancements/AdvancementTab;",
             opcode = Opcodes.GETFIELD
         )]
     )
@@ -454,8 +447,7 @@ abstract class AdvancementsScreenMixin(@Origin private val screen: AdvancementsS
         method = ["extractRenderState"],
         at = [At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/screens/advancements/AdvancementsScreen;" +
-                "extractInside(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"
+            target = "Lnet/minecraft/client/gui/screens/advancements/AdvancementsScreen;extractInside(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"
         )]
     )
     fun beforeExtractInside(instance: AdvancementsScreen, graphics: GuiGraphicsExtractor, original: Operation<Void>) {
